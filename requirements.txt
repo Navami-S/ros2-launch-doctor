@@ -1,0 +1,4 @@
+# Python 3.10 compatible pin (google-genai >= 2.34.0 requires Python >= 3.11)
+google-genai>=2.0.0,<2.34.0
+PyYAML>=6.0
+pytest>=8.0
