@@ -79,8 +79,11 @@ def run_doctor(
         print(f"[run {run_id}] Container: {sandbox.container_name} (ROS_DOMAIN_ID={sandbox.domain_id})")
 
         print("[baseline] Building, launching, and inspecting...")
+        t_docker0 = time.monotonic()
         evidence = _build_launch_inspect(sandbox, spec)
-        result = verify(spec, evidence)
+        report.baseline_docker_s = round(time.monotonic() - t_docker0, 2)
+        report.total_docker_s = report.baseline_docker_s
+        result = verify(spec, evidence, workspace_files=workspace.read_files())
         report.baseline_checks = result.checks
         _print_checks(result.checks)
 
@@ -102,14 +105,20 @@ def run_doctor(
                 workspace_files=workspace.read_files(),
                 attempts=report.attempts,
             )
-            proposal = client.propose_patch(system_instruction=SYSTEM_INSTRUCTION, prompt=prompt)
+            t_llm0 = time.monotonic()
+            try:
+                proposal = client.propose_patch(system_instruction=SYSTEM_INSTRUCTION, prompt=prompt)
+            finally:
+                llm_s = round(time.monotonic() - t_llm0, 2)
+                report.total_llm_s = round(report.total_llm_s + llm_s, 2)
             print(f"  Diagnosis: {proposal.diagnosis}")
-            print(f"  Target:    {proposal.target_file}")
+            print(f"  Target:    {proposal.target_file} (llm={llm_s:.2f}s)")
 
             record = AttemptRecord(
                 attempt=attempt_idx,
                 diagnosis=proposal.diagnosis,
                 patch=proposal,
+                llm_s=llm_s,
             )
 
             try:
@@ -128,8 +137,12 @@ def run_doctor(
                 continue
 
             print(f"[attempt {attempt_idx}/{max_retries}] Rebuilding, relaunching, and verifying...")
+            t_docker = time.monotonic()
             new_evidence = _build_launch_inspect(sandbox, spec)
-            new_result = verify(spec, new_evidence)
+            docker_s = round(time.monotonic() - t_docker, 2)
+            record.docker_s = docker_s
+            report.total_docker_s = round(report.total_docker_s + docker_s, 2)
+            new_result = verify(spec, new_evidence, workspace_files=workspace.read_files())
             record.build_ok = new_evidence.build_ok
             record.checks = new_result.checks
             record.evidence = new_evidence
@@ -141,7 +154,10 @@ def run_doctor(
                 report.attempts.append(record)
                 report.status = "FIXED"
                 report.final_diff = diff
-                print(f"[verdict] FIXED on attempt {attempt_idx} — patch kept.")
+                print(
+                    f"[verdict] FIXED on attempt {attempt_idx} — patch kept "
+                    f"(llm={llm_s:.2f}s, docker={docker_s:.2f}s)."
+                )
                 return report
 
             record.verdict = "rollback"

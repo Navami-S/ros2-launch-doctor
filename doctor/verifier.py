@@ -62,7 +62,22 @@ def _check_topic_qos(name: str, info) -> CheckResult:
     )
 
 
-def verify(spec: Dict[str, Any], evidence: Evidence) -> VerificationResult:
+def _has_active_line(content: str, needle: str) -> bool:
+    """True if at least one non-comment line contains `needle`."""
+    for line in content.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if needle in stripped:
+            return True
+    return False
+
+
+def verify(
+    spec: Dict[str, Any],
+    evidence: Evidence,
+    workspace_files: Dict[str, str] | None = None,
+) -> VerificationResult:
     checks: List[CheckResult] = []
 
     checks.append(
@@ -167,6 +182,30 @@ def verify(spec: Dict[str, Any], evidence: Evidence) -> VerificationResult:
                 detail=f"found '{substring}' in launch log"
                 if found
                 else f"missing '{substring}' in launch log",
+            )
+        )
+
+    for req in spec.get("required_source_substrings", []):
+        rel_path = str(req["file"])
+        needle = str(req["contains"])
+        if workspace_files is None:
+            checks.append(
+                CheckResult(
+                    name=f"required_source:{rel_path}",
+                    passed=False,
+                    detail=f"workspace files unavailable to verify preserved line in {rel_path}",
+                )
+            )
+            continue
+        content = workspace_files.get(rel_path, "")
+        active = _has_active_line(content, needle)
+        checks.append(
+            CheckResult(
+                name=f"required_source:{rel_path}",
+                passed=active,
+                detail=f"active required line preserved in {rel_path}"
+                if active
+                else f"required active line missing or commented out in {rel_path}: {needle}",
             )
         )
 

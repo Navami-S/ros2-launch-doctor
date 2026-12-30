@@ -125,3 +125,69 @@ def test_rate_limit_error_detection() -> None:
     assert _is_rate_limit_error(RuntimeError("HTTP 429 RESOURCE_EXHAUSTED"))
     assert _is_rate_limit_error(RuntimeError("Quota exceeded"))
     assert not _is_rate_limit_error(RuntimeError("Connection reset"))
+
+
+def test_verifier_blocks_deleted_or_commented_required_import() -> None:
+    missing_fixture = Path(__file__).resolve().parent.parent / "fixtures" / "missing_dependency"
+    spec = load_expect_spec(missing_fixture / "expect.yaml")
+    healthy_ev = Evidence(
+        build_ok=True,
+        build_exit_code=0,
+        build_output="ok",
+        launch_ok=True,
+        launch_output="[listener-2] RECEIVED: hello #0 [ch=A]",
+        nodes=["/listener", "/talker"],
+        topics={
+            "/chatter": TopicInfo("/chatter", ["std_msgs/msg/String"], 1, 1),
+        },
+        echoed_messages={"/chatter": "data: 'hello #0 [ch=A]'"},
+    )
+
+    commented = {
+        "src/demo_pkg/demo_pkg/talker.py": (
+            "# from demo_pkg.formatting.packet import format_packet\n"
+            "msg.data = format_packet(self.count)\n"
+        )
+    }
+    res_commented = verify(spec, healthy_ev, workspace_files=commented)
+    assert not res_commented.passed
+    assert any(c.name.startswith("required_source:") and not c.passed for c in res_commented.checks)
+
+    deleted = {
+        "src/demo_pkg/demo_pkg/talker.py": "msg.data = f'hello #{self.count} [ch=A]'\n"
+    }
+    res_deleted = verify(spec, healthy_ev, workspace_files=deleted)
+    assert not res_deleted.passed
+
+    preserved = {
+        "src/demo_pkg/demo_pkg/talker.py": (
+            "from demo_pkg.formatting.packet import format_packet\n"
+            "msg.data = format_packet(self.count)\n"
+        )
+    }
+    res_ok = verify(spec, healthy_ev, workspace_files=preserved)
+    assert res_ok.passed
+
+
+def test_report_includes_separate_llm_and_docker_timing() -> None:
+    from doctor.models import AttemptRecord, RunReport
+
+    att = AttemptRecord(attempt=1, llm_s=2.5, docker_s=12.4, elapsed_s=15.0)
+    rep = RunReport(
+        run_id="r1",
+        scenario="fixtures/missing_dependency",
+        model="gemini-helium",
+        status="FIXED",
+        max_retries=3,
+        elapsed_s=30.0,
+        baseline_docker_s=14.0,
+        total_llm_s=2.5,
+        total_docker_s=26.4,
+        attempts=[att],
+    )
+    payload = rep.to_dict()
+    assert payload["baseline_docker_s"] == 14.0
+    assert payload["total_llm_s"] == 2.5
+    assert payload["total_docker_s"] == 26.4
+    assert payload["attempts"][0]["llm_s"] == 2.5
+    assert payload["attempts"][0]["docker_s"] == 12.4

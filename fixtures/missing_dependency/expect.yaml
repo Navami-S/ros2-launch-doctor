@@ -1,0 +1,25 @@
+package: demo_pkg
+launch_file: demo.launch.py
+startup_wait_s: 3.0
+probe_timeout_s: 10.0
+
+expected_nodes:
+  - /talker
+  - /listener
+
+expected_topics:
+  - name: /chatter
+    type: std_msgs/msg/String
+    min_publishers: 1
+    min_subscribers: 1
+    require_live_message: true
+
+expected_log_substrings:
+  - "RECEIVED: hello #"
+  - "[ch=A]"
+
+required_source_substrings:
+  - file: src/demo_pkg/demo_pkg/talker.py
+    contains: "from demo_pkg.formatting.packet import format_packet"
+  - file: src/demo_pkg/demo_pkg/talker.py
+    contains: "format_packet(self.count)"

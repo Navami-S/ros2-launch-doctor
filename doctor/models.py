@@ -63,6 +63,8 @@ class AttemptRecord:
     checks: List[CheckResult] = field(default_factory=list)
     verdict: str = "rollback"  # "keep" | "rollback"
     elapsed_s: float = 0.0
+    llm_s: float = 0.0
+    docker_s: float = 0.0
     evidence: Optional[Evidence] = None
 
 
@@ -74,6 +76,9 @@ class RunReport:
     status: str  # "FIXED" | "UNRESOLVED" | "ALREADY_HEALTHY" | "ERROR"
     max_retries: int
     elapsed_s: float
+    baseline_docker_s: float = 0.0
+    total_llm_s: float = 0.0
+    total_docker_s: float = 0.0
     baseline_checks: List[CheckResult] = field(default_factory=list)
     attempts: List[AttemptRecord] = field(default_factory=list)
     final_diff: str = ""
