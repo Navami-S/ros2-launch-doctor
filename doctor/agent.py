@@ -93,13 +93,53 @@ def _format_files(files: Dict[str, str]) -> str:
     return "\n\n".join(sections)
 
 
+def describe_intent(spec: dict) -> str:
+    """Plain description of intended workspace behaviour derived from spec."""
+    lines: List[str] = [
+        f"Package `{spec['package']}` launched via `{spec['launch_file']}` must build and run cleanly."
+    ]
+    nodes = spec.get("expected_nodes", [])
+    if nodes:
+        lines.append(f"Expected active nodes: {', '.join(str(n) for n in nodes)}.")
+    for tspec in spec.get("expected_topics", []):
+        parts = [f"topic `{tspec['name']}`"]
+        if tspec.get("type"):
+            parts.append(f"type `{tspec['type']}`")
+        if tspec.get("min_publishers"):
+            parts.append(f">= {tspec['min_publishers']} publisher(s)")
+        if tspec.get("min_subscribers"):
+            parts.append(f">= {tspec['min_subscribers']} subscriber(s)")
+        if tspec.get("require_qos_compatible"):
+            parts.append("compatible QoS")
+        if tspec.get("require_live_message"):
+            parts.append("deliver live messages")
+        lines.append("Required " + ", ".join(parts) + ".")
+    for tf_spec in spec.get("expected_transforms", []):
+        lines.append(
+            f"Required TF transform: `{tf_spec['parent_frame']}` -> `{tf_spec['child_frame']}`."
+        )
+    logs = spec.get("expected_log_substrings", [])
+    if logs:
+        quoted = ", ".join(repr(str(s)) for s in logs)
+        lines.append(f"Launch output must include: {quoted}.")
+    for req in spec.get("required_source_substrings", []):
+        lines.append(
+            f"Preserve active code in `{req['file']}` containing: `{req['contains']}`."
+        )
+    return "\n".join(f"- {line}" for line in lines)
+
+
 def build_prompt(
     evidence: Evidence,
     checks: List[CheckResult],
     workspace_files: Dict[str, str],
     attempts: List[AttemptRecord],
+    intent: str = "",
 ) -> str:
-    return "\n\n".join(
+    sections = []
+    if intent:
+        sections.extend(["## Intended Behaviour", intent])
+    sections.extend(
         [
             "## Runtime Evidence",
             _format_evidence(evidence),
@@ -107,6 +147,40 @@ def build_prompt(
             _format_checks(checks),
             "## Previous Failed Attempts",
             _format_history(attempts),
+            "## Workspace Source Files (src/)",
+            _format_files(workspace_files),
+            "Return JSON matching the required schema with exactly one patch.",
+        ]
+    )
+    return "\n\n".join(sections)
+
+
+def build_baseline_prompt(
+    evidence: Evidence,
+    workspace_files: Dict[str, str],
+    intent: str,
+) -> str:
+    """Single-shot baseline prompt: intended behaviour + build/launch logs + src/ only.
+
+    No node list, topic/QoS graph, echoed messages, TF probes, or retry history.
+    """
+    log_block = "\n".join(
+        [
+            f"build_ok: {evidence.build_ok} (exit {evidence.build_exit_code})",
+            "build_output:",
+            evidence.build_output or "(empty)",
+            "",
+            f"launch_ok: {evidence.launch_ok}",
+            "launch_output:",
+            evidence.launch_output or "(empty)",
+        ]
+    )
+    return "\n\n".join(
+        [
+            "## Intended Behaviour",
+            intent,
+            "## Build and Launch Logs",
+            log_block,
             "## Workspace Source Files (src/)",
             _format_files(workspace_files),
             "Return JSON matching the required schema with exactly one patch.",

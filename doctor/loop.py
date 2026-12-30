@@ -7,9 +7,14 @@ import sys
 import time
 from typing import Optional
 
-from doctor.agent import SYSTEM_INSTRUCTION, build_prompt
+from doctor.agent import (
+    SYSTEM_INSTRUCTION,
+    build_baseline_prompt,
+    build_prompt,
+    describe_intent,
+)
 from doctor.inspector import inspect_runtime
-from doctor.llm import GeminiClient, default_model_name
+from doctor.llm import DEFAULT_TIMEOUT_S, GeminiClient, default_model_name
 from doctor.models import AttemptRecord, Evidence, RunReport
 from doctor.sandbox import DockerSandbox, PatchValidationError, TempWorkspace
 from doctor.verifier import load_expect_spec, verify
@@ -18,7 +23,7 @@ DEFAULT_IMAGE = "ros2-launch-doctor:humble"
 
 
 def _make_run_id() -> str:
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
 
 
 def _print_checks(checks) -> None:
@@ -48,22 +53,33 @@ def run_doctor(
     max_retries: int = 3,
     runs_dir: Path = Path("runs"),
     model: Optional[str] = None,
+    mode: str = "doctor",
+    llm_timeout_s: float = DEFAULT_TIMEOUT_S,
     llm_client: Optional[GeminiClient] = None,
 ) -> RunReport:
-    if not (1 <= max_retries <= 3):
-        raise ValueError("max_retries must be between 1 and 3.")
+    if mode not in ("doctor", "baseline"):
+        raise ValueError(f"Unknown mode: {mode!r} (expected 'doctor' or 'baseline').")
+    if mode == "baseline":
+        effective_retries = 1
+    else:
+        if not (1 <= max_retries <= 3):
+            raise ValueError("max_retries must be between 1 and 3.")
+        effective_retries = max_retries
 
     start_total = time.monotonic()
     run_id = _make_run_id()
     spec = load_expect_spec(scenario_dir / "expect.yaml")
+    intent = describe_intent(spec)
     model_name = model or default_model_name()
 
     report = RunReport(
         run_id=run_id,
         scenario=str(scenario_dir),
         model=model_name,
+        mode=mode,
+        llm_timeout_s=llm_timeout_s,
         status="ERROR",
-        max_retries=max_retries,
+        max_retries=effective_retries,
         elapsed_s=0.0,
     )
 
@@ -71,7 +87,7 @@ def run_doctor(
     sandbox: Optional[DockerSandbox] = None
 
     try:
-        print(f"[run {run_id}] Scenario: {scenario_dir}")
+        print(f"[run {run_id}] Mode: {mode} | Model: {model_name} | Timeout: {llm_timeout_s:.0f}s | Scenario: {scenario_dir}")
         workspace = TempWorkspace(scenario_dir)
         print(f"[run {run_id}] Temp workspace: {workspace.root}")
         sandbox = DockerSandbox(workspace=workspace, image=image, run_id=run_id)
@@ -92,19 +108,27 @@ def run_doctor(
             print("[verdict] ALREADY_HEALTHY (no patch needed).")
             return report
 
-        client = llm_client or GeminiClient(model=model_name)
+        client = llm_client or GeminiClient(model=model_name, timeout_s=llm_timeout_s)
 
-        for attempt_idx in range(1, max_retries + 1):
+        for attempt_idx in range(1, effective_retries + 1):
             t0 = time.monotonic()
-            print(f"\n[attempt {attempt_idx}/{max_retries}] Diagnosing and proposing one patch...")
+            print(f"\n[attempt {attempt_idx}/{effective_retries}] Diagnosing and proposing one patch ({mode})...")
             sandbox.stop_launch()
 
-            prompt = build_prompt(
-                evidence=evidence,
-                checks=result.checks,
-                workspace_files=workspace.read_files(),
-                attempts=report.attempts,
-            )
+            if mode == "baseline":
+                prompt = build_baseline_prompt(
+                    evidence=evidence,
+                    workspace_files=workspace.read_files(),
+                    intent=intent,
+                )
+            else:
+                prompt = build_prompt(
+                    evidence=evidence,
+                    checks=result.checks,
+                    workspace_files=workspace.read_files(),
+                    attempts=report.attempts,
+                    intent=intent,
+                )
             t_llm0 = time.monotonic()
             try:
                 proposal = client.propose_patch(system_instruction=SYSTEM_INSTRUCTION, prompt=prompt)
@@ -176,7 +200,7 @@ def run_doctor(
             print(f"  [ROLLBACK] Verification failed; restored baseline.")
 
         report.status = "UNRESOLVED"
-        print(f"\n[verdict] UNRESOLVED after {max_retries} attempt(s). Workspace rolled back.")
+        print(f"\n[verdict] UNRESOLVED after {effective_retries} attempt(s). Workspace rolled back.")
         return report
 
     except Exception as exc:
@@ -222,6 +246,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Directory to write run JSON artifacts (default: runs)",
     )
     parser.add_argument(
+        "--mode",
+        choices=("doctor", "baseline"),
+        default="doctor",
+        help="Run mode: full 'doctor' loop (up to 3 retries) or single-shot 'baseline' (default: doctor)",
+    )
+    parser.add_argument(
+        "--llm-timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_S,
+        help=f"Per-call LLM timeout in seconds (default: {DEFAULT_TIMEOUT_S:.0f})",
+    )
+    parser.add_argument(
         "--model",
         default=None,
         help="Gemini model override (default: GEMINI_MODEL env or gemini-helium)",
@@ -233,6 +269,8 @@ def main(argv: list[str] | None = None) -> int:
         max_retries=args.max_retries,
         runs_dir=args.runs_dir,
         model=args.model,
+        mode=args.mode,
+        llm_timeout_s=args.llm_timeout,
     )
     return 0 if report.status in ("FIXED", "ALREADY_HEALTHY") else 1
 

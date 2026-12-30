@@ -86,6 +86,8 @@ class RunReport:
     status: str  # "FIXED" | "UNRESOLVED" | "ALREADY_HEALTHY" | "ERROR"
     max_retries: int
     elapsed_s: float
+    mode: str = "doctor"  # "doctor" | "baseline"
+    llm_timeout_s: float = 120.0
     baseline_docker_s: float = 0.0
     total_llm_s: float = 0.0
     total_docker_s: float = 0.0

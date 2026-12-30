@@ -12,3 +12,4 @@ ROS2 Humble in Docker, Python. No Gazebo.
 - No rewrites or refactors unless asked.
 - Never fake results or hardcode test outputs.
 - Run tests after each change and report the real output.
+- Update HANDOFF.md after every finished step.

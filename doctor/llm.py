@@ -12,7 +12,7 @@ from doctor.agent import parse_proposal
 from doctor.models import PatchProposal
 
 DEFAULT_MODEL = "gemini-helium"
-DEFAULT_TIMEOUT_S = 45.0
+DEFAULT_TIMEOUT_S = 120.0
 
 
 class LLMAPIError(RuntimeError):
