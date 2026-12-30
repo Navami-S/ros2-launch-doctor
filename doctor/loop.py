@@ -112,7 +112,14 @@ def run_doctor(
                 llm_s = round(time.monotonic() - t_llm0, 2)
                 report.total_llm_s = round(report.total_llm_s + llm_s, 2)
             print(f"  Diagnosis: {proposal.diagnosis}")
-            print(f"  Target:    {proposal.target_file} (llm={llm_s:.2f}s)")
+            usage = getattr(client, "last_usage", None) or {}
+            attempts_used = getattr(client, "last_api_attempts", 1)
+            extra = f"llm={llm_s:.2f}s, api_attempts={attempts_used}"
+            if usage.get("total_thought_tokens") is not None:
+                extra += f", thought_tokens={usage['total_thought_tokens']}"
+            if usage.get("total_output_tokens") is not None:
+                extra += f", out_tokens={usage['total_output_tokens']}"
+            print(f"  Target:    {proposal.target_file} ({extra})")
 
             record = AttemptRecord(
                 attempt=attempt_idx,

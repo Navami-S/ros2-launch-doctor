@@ -18,6 +18,14 @@ class TopicInfo:
 
 
 @dataclass
+class TransformInfo:
+    parent_frame: str
+    child_frame: str
+    available: bool = False
+    error: str = ""
+
+
+@dataclass
 class Evidence:
     build_ok: bool
     build_exit_code: int
@@ -27,6 +35,8 @@ class Evidence:
     nodes: List[str] = field(default_factory=list)
     topics: Dict[str, TopicInfo] = field(default_factory=dict)
     echoed_messages: Dict[str, str] = field(default_factory=dict)
+    transforms: Dict[str, TransformInfo] = field(default_factory=dict)
+    tf_frames_yaml: str = ""
     errors: List[str] = field(default_factory=list)
 
 

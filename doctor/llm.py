@@ -12,19 +12,31 @@ from doctor.agent import parse_proposal
 from doctor.models import PatchProposal
 
 DEFAULT_MODEL = "gemini-helium"
+DEFAULT_TIMEOUT_S = 45.0
 
 
 class LLMAPIError(RuntimeError):
-    """Raised on API transport, auth, quota, or rate-limit errors."""
+    """Raised on API transport, auth, quota, timeout, or rate-limit errors."""
 
-    def __init__(self, message: str, rate_limited: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        rate_limited: bool = False,
+        timed_out: bool = False,
+    ) -> None:
         super().__init__(message)
         self.rate_limited = rate_limited
+        self.timed_out = timed_out
 
 
 def _is_rate_limit_error(exc: Exception) -> bool:
     text = f"{type(exc).__name__}: {exc}".lower()
     return any(tok in text for tok in ("429", "rate limit", "rate_limit", "resource_exhausted", "quota"))
+
+
+def _is_timeout_error(exc: Exception) -> bool:
+    text = f"{type(exc).__name__}: {exc}".lower()
+    return isinstance(exc, TimeoutError) or "timeout" in text or "timed out" in text
 
 PATCH_JSON_SCHEMA: Dict[str, Any] = {
     "type": "object",
@@ -101,7 +113,8 @@ class GeminiClient:
         self,
         model: Optional[str] = None,
         api_key: Optional[str] = None,
-        max_api_retries: int = 2,
+        max_api_retries: int = 1,
+        timeout_s: Optional[float] = None,
     ) -> None:
         load_dotenv_file()
         resolved_key = api_key or os.getenv("GEMINI_API_KEY", "").strip()
@@ -111,23 +124,39 @@ class GeminiClient:
             )
         self.model = model or default_model_name()
         self.max_api_retries = max_api_retries
+        env_timeout = os.getenv("GEMINI_TIMEOUT_S", "").strip()
+        self.timeout_s = timeout_s if timeout_s is not None else (float(env_timeout) if env_timeout else DEFAULT_TIMEOUT_S)
         self._client = genai.Client(api_key=resolved_key)
+        self.last_api_attempts: int = 0
+        self.last_usage: Optional[Dict[str, Any]] = None
 
     def propose_patch(self, system_instruction: str, prompt: str) -> PatchProposal:
         last_err: Optional[Exception] = None
+        self.last_api_attempts = 0
+        self.last_usage = None
         for attempt in range(self.max_api_retries + 1):
+            self.last_api_attempts = attempt + 1
             try:
                 interaction = self._client.interactions.create(
                     model=self.model,
                     system_instruction=system_instruction,
                     input=prompt,
                     store=False,
+                    timeout=self.timeout_s,
                     response_format={
                         "type": "text",
                         "mime_type": "application/json",
                         "schema": PATCH_JSON_SCHEMA,
                     },
                 )
+                usage = getattr(interaction, "usage", None)
+                if usage is not None:
+                    self.last_usage = {
+                        "total_tokens": getattr(usage, "total_tokens", None),
+                        "total_input_tokens": getattr(usage, "total_input_tokens", None),
+                        "total_output_tokens": getattr(usage, "total_output_tokens", None),
+                        "total_thought_tokens": getattr(usage, "total_thought_tokens", None),
+                    }
                 raw = _extract_text(interaction).strip()
                 payload = json.loads(raw)
                 if not isinstance(payload, dict):
@@ -135,10 +164,18 @@ class GeminiClient:
                 return parse_proposal(payload)
             except Exception as exc:
                 last_err = exc
+                if _is_timeout_error(exc):
+                    raise LLMAPIError(
+                        f"[timeout] Gemini API call exceeded {self.timeout_s:.1f}s: {exc}",
+                        timed_out=True,
+                    ) from exc
+                if _is_rate_limit_error(exc):
+                    raise LLMAPIError(
+                        f"[rate_limit] Gemini API rate-limited: {exc}",
+                        rate_limited=True,
+                    ) from exc
                 if attempt < self.max_api_retries:
                     time.sleep(1.5 * (attempt + 1))
                     continue
-                is_rl = _is_rate_limit_error(last_err)
-                kind = "rate_limit" if is_rl else "api_error"
-                raise LLMAPIError(f"[{kind}] Gemini API call failed: {last_err}", rate_limited=is_rl) from last_err
+                raise LLMAPIError(f"[api_error] Gemini API call failed: {last_err}") from last_err
         raise LLMAPIError(f"[api_error] Gemini API call failed: {last_err}")

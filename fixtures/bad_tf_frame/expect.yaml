@@ -1,0 +1,21 @@
+package: demo_pkg
+launch_file: demo.launch.py
+startup_wait_s: 3.0
+probe_timeout_s: 10.0
+
+expected_nodes:
+  - /static_tf_pub
+  - /tf_listener
+
+expected_transforms:
+  - parent_frame: map
+    child_frame: base_link
+
+expected_log_substrings:
+  - "TF_OK: map->base_link"
+
+required_source_substrings:
+  - file: src/demo_pkg/demo_pkg/tf_listener.py
+    contains: "lookup_transform('map', 'base_link'"
+  - file: src/demo_pkg/demo_pkg/tf_listener.py
+    contains: "TransformListener("

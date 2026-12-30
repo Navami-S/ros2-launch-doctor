@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import json
 import re
 import shlex
 import time
 from typing import Any, Dict, List, Tuple
 
-from doctor.models import Evidence, TopicInfo
+from doctor.models import Evidence, TopicInfo, TransformInfo
 from doctor.sandbox import DockerSandbox
 
 _TOPIC_LINE_RE = re.compile(r"^(/\S+)\s+\[([^\]]+)\]\s*$")
@@ -78,6 +79,67 @@ def parse_topic_info_verbose(output: str) -> Tuple[int, int]:
     pubs = int(pub_match.group(1)) if pub_match else 0
     subs = int(sub_match.group(1)) if sub_match else 0
     return pubs, subs
+
+
+def _probe_transforms(
+    sandbox: DockerSandbox,
+    expected_transforms: List[Dict[str, Any]],
+    timeout_s: float,
+) -> Tuple[Dict[str, TransformInfo], str, str]:
+    """Probe requested TF transforms and available TF frames via inline rclpy + tf2_ros."""
+    pairs = [[str(t["parent_frame"]), str(t["child_frame"])] for t in expected_transforms]
+    wait_s = min(max(timeout_s * 0.5, 2.0), 5.0)
+    py_code = f"""
+import json, time
+import rclpy
+from rclpy.node import Node
+import tf2_ros
+
+pairs = {json.dumps(pairs)}
+wait_s = {wait_s}
+
+rclpy.init()
+node = Node('doctor_tf_probe')
+buf = tf2_ros.Buffer()
+listener = tf2_ros.TransformListener(buf, node)
+deadline = time.monotonic() + wait_s
+results = {{}}
+while time.monotonic() < deadline:
+    rclpy.spin_once(node, timeout_sec=0.1)
+    all_ok = True
+    for parent, child in pairs:
+        key = f"{{parent}}->{{child}}"
+        try:
+            buf.lookup_transform(parent, child, rclpy.time.Time())
+            results[key] = {{"parent_frame": parent, "child_frame": child, "available": True, "error": ""}}
+        except Exception as exc:
+            all_ok = False
+            results[key] = {{"parent_frame": parent, "child_frame": child, "available": False, "error": str(exc)}}
+    if all_ok:
+        break
+frames_yaml = buf.all_frames_as_yaml()
+node.destroy_node()
+rclpy.shutdown()
+print("TF_PROBE_JSON:" + json.dumps({{"results": results, "frames_yaml": frames_yaml}}))
+"""
+    cmd = f"python3 -c {shlex.quote(py_code)}"
+    res = sandbox.exec_ros(cmd, timeout=wait_s + 10.0)
+    if res.returncode != 0:
+        return {}, "", f"tf2 probe failed: {res.combined.strip()}"
+    for line in reversed(res.stdout.splitlines()):
+        if line.startswith("TF_PROBE_JSON:"):
+            payload = json.loads(line[len("TF_PROBE_JSON:") :])
+            transforms = {
+                key: TransformInfo(
+                    parent_frame=val["parent_frame"],
+                    child_frame=val["child_frame"],
+                    available=bool(val["available"]),
+                    error=str(val.get("error", "")),
+                )
+                for key, val in payload.get("results", {}).items()
+            }
+            return transforms, str(payload.get("frames_yaml", "")), ""
+    return {}, "", "tf2 probe produced no JSON output"
 
 
 def inspect_runtime(
@@ -156,6 +218,16 @@ def inspect_runtime(
                 evidence.errors.append(
                     f"No live message echoed on {topic} within {probe_timeout_s:.0f}s."
                 )
+
+    expected_transforms = spec.get("expected_transforms", [])
+    if expected_transforms:
+        tf_results, frames_yaml, tf_err = _probe_transforms(
+            sandbox, expected_transforms, probe_timeout_s
+        )
+        evidence.transforms = tf_results
+        evidence.tf_frames_yaml = frames_yaml
+        if tf_err:
+            evidence.errors.append(tf_err)
 
     evidence.launch_output = sandbox.read_launch_log()
     return evidence

@@ -173,6 +173,23 @@ def verify(
                 )
             )
 
+    for tf_spec in spec.get("expected_transforms", []):
+        parent = str(tf_spec["parent_frame"])
+        child = str(tf_spec["child_frame"])
+        key = f"{parent}->{child}"
+        tf_info = evidence.transforms.get(key)
+        ok = tf_info is not None and tf_info.available
+        detail = (
+            f"transform {key} available"
+            if ok
+            else (
+                f"transform {key} unavailable: {tf_info.error}"
+                if tf_info and tf_info.error
+                else f"transform {key} unavailable"
+            )
+        )
+        checks.append(CheckResult(name=f"transform:{key}", passed=ok, detail=detail))
+
     for substring in spec.get("expected_log_substrings", []):
         found = substring in evidence.launch_output
         checks.append(

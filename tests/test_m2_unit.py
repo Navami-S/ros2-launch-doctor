@@ -191,3 +191,69 @@ def test_report_includes_separate_llm_and_docker_timing() -> None:
     assert payload["total_docker_s"] == 26.4
     assert payload["attempts"][0]["llm_s"] == 2.5
     assert payload["attempts"][0]["docker_s"] == 12.4
+
+
+def test_verifier_tf_transform_and_listener_preservation() -> None:
+    from doctor.models import TransformInfo
+
+    tf_fixture = Path(__file__).resolve().parent.parent / "fixtures" / "bad_tf_frame"
+    spec = load_expect_spec(tf_fixture / "expect.yaml")
+    files = {
+        "src/demo_pkg/demo_pkg/tf_listener.py": (
+            "self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)\n"
+            "self.tf_buffer.lookup_transform('map', 'base_link', rclpy.time.Time())\n"
+        )
+    }
+    broken_ev = Evidence(
+        build_ok=True,
+        build_exit_code=0,
+        build_output="ok",
+        launch_ok=True,
+        launch_output="[tf_listener-2] TF_WAIT: \"base_link\" passed to lookupTransform does not exist",
+        nodes=["/static_tf_pub", "/tf_listener"],
+        transforms={"map->base_link": TransformInfo("map", "base_link", False, "frame missing")},
+    )
+    res_bad = verify(spec, broken_ev, workspace_files=files)
+    assert not res_bad.passed
+    assert any(c.name == "transform:map->base_link" and not c.passed for c in res_bad.checks)
+
+    # Weakening tf_listener to match base_lnk must fail even if TF passes
+    weakened_files = {
+        "src/demo_pkg/demo_pkg/tf_listener.py": (
+            "self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)\n"
+            "self.tf_buffer.lookup_transform('map', 'base_lnk', rclpy.time.Time())\n"
+        )
+    }
+    healthy_ev = Evidence(
+        build_ok=True,
+        build_exit_code=0,
+        build_output="ok",
+        launch_ok=True,
+        launch_output="[tf_listener-2] TF_OK: map->base_link",
+        nodes=["/static_tf_pub", "/tf_listener"],
+        transforms={"map->base_link": TransformInfo("map", "base_link", True, "")},
+    )
+    assert not verify(spec, healthy_ev, workspace_files=weakened_files).passed
+    assert verify(spec, healthy_ev, workspace_files=files).passed
+
+
+def test_llm_timeout_raises_api_error_immediately() -> None:
+    import pytest
+    from doctor.llm import GeminiClient, LLMAPIError, _is_timeout_error
+
+    assert _is_timeout_error(TimeoutError("timed out"))
+    assert _is_timeout_error(RuntimeError("ReadTimeout: request timed out"))
+
+    client = GeminiClient(api_key="dummy-key", timeout_s=0.5, max_api_retries=2)
+    calls = {"n": 0}
+
+    def _timeout_create(**kwargs):
+        calls["n"] += 1
+        assert kwargs["timeout"] == 0.5
+        raise TimeoutError("Read timed out")
+
+    client._client.interactions.create = _timeout_create
+    with pytest.raises(LLMAPIError, match="\\[timeout\\]") as exc_info:
+        client.propose_patch("sys", "prompt")
+    assert exc_info.value.timed_out is True
+    assert calls["n"] == 1

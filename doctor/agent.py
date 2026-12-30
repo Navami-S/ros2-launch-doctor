@@ -28,6 +28,10 @@ def _format_evidence(evidence: Evidence) -> str:
             indented = "\n".join(f"  {line}" for line in info.raw_info.splitlines())
             topic_lines.append(indented)
     echo_lines = [f"- {name}: {msg}" for name, msg in sorted(evidence.echoed_messages.items())]
+    tf_lines = []
+    for key, tfi in sorted(evidence.transforms.items()):
+        status = "OK" if tfi.available else f"FAIL ({tfi.error})"
+        tf_lines.append(f"- {key}: {status}")
     return "\n".join(
         [
             f"build_ok: {evidence.build_ok} (exit {evidence.build_exit_code})",
@@ -43,6 +47,10 @@ def _format_evidence(evidence: Evidence) -> str:
             "\n".join(topic_lines) if topic_lines else "(none)",
             "echoed_messages:",
             "\n".join(echo_lines) if echo_lines else "(none)",
+            "transforms:",
+            "\n".join(tf_lines) if tf_lines else "(none)",
+            "tf_frames_yaml:",
+            evidence.tf_frames_yaml.strip() if evidence.tf_frames_yaml else "(none)",
             "probe_errors:",
             "\n".join(f"- {e}" for e in evidence.errors) if evidence.errors else "(none)",
         ]
