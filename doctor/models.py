@@ -13,6 +13,8 @@ class TopicInfo:
     publisher_count: int = 0
     subscription_count: int = 0
     raw_info: str = ""
+    publisher_qos: List[Dict[str, str]] = field(default_factory=list)
+    subscription_qos: List[Dict[str, str]] = field(default_factory=list)
 
 
 @dataclass

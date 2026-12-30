@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from doctor.agent import SYSTEM_INSTRUCTION, build_prompt
+from doctor.inspector import parse_topic_qos_profiles
+from doctor.llm import _is_rate_limit_error
+from doctor.models import Evidence, TopicInfo
+from doctor.verifier import load_expect_spec, verify
+
+QOS_FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "qos_mismatch"
+
+SAMPLE_TOPIC_INFO_INCOMPATIBLE = """Type: std_msgs/msg/String
+
+Publisher count: 1
+
+Node name: talker
+Node namespace: /
+Topic type: std_msgs/msg/String
+Endpoint type: PUBLISHER
+GID: 01.0f.00.00
+QoS profile:
+  Reliability: BEST_EFFORT
+  History (Depth): UNKNOWN
+  Durability: VOLATILE
+
+Subscription count: 1
+
+Node name: listener
+Node namespace: /
+Topic type: std_msgs/msg/String
+Endpoint type: SUBSCRIPTION
+GID: 01.0f.00.01
+QoS profile:
+  Reliability: RELIABLE
+  History (Depth): UNKNOWN
+  Durability: VOLATILE
+"""
+
+
+def test_system_instruction_omits_expect_yaml() -> None:
+    assert "expect.yaml" not in SYSTEM_INSTRUCTION
+    assert "files outside src/" in SYSTEM_INSTRUCTION
+
+
+def test_parse_topic_qos_profiles() -> None:
+    pubs, subs = parse_topic_qos_profiles(SAMPLE_TOPIC_INFO_INCOMPATIBLE)
+    assert pubs == [{"reliability": "BEST_EFFORT", "durability": "VOLATILE"}]
+    assert subs == [{"reliability": "RELIABLE", "durability": "VOLATILE"}]
+
+
+def test_verifier_detects_qos_mismatch_and_accepts_compatible() -> None:
+    spec = load_expect_spec(QOS_FIXTURE / "expect.yaml")
+    pub_qos, sub_qos = parse_topic_qos_profiles(SAMPLE_TOPIC_INFO_INCOMPATIBLE)
+    broken = Evidence(
+        build_ok=True,
+        build_exit_code=0,
+        build_output="ok",
+        launch_ok=True,
+        launch_output="[talker-1] PUBLISHED: hello #0",
+        nodes=["/listener", "/talker"],
+        topics={
+            "/chatter": TopicInfo(
+                "/chatter",
+                ["std_msgs/msg/String"],
+                1,
+                1,
+                SAMPLE_TOPIC_INFO_INCOMPATIBLE,
+                pub_qos,
+                sub_qos,
+            )
+        },
+        echoed_messages={"/chatter": "data: 'hello #0'"},
+    )
+    res_broken = verify(spec, broken)
+    assert not res_broken.passed
+    assert any(c.name == "qos_compatible:/chatter" and not c.passed for c in res_broken.checks)
+
+    compatible = Evidence(
+        build_ok=True,
+        build_exit_code=0,
+        build_output="ok",
+        launch_ok=True,
+        launch_output="[talker-1] PUBLISHED: hello #0\n[listener-2] RECEIVED: hello #0",
+        nodes=["/listener", "/talker"],
+        topics={
+            "/chatter": TopicInfo(
+                "/chatter",
+                ["std_msgs/msg/String"],
+                1,
+                1,
+                "",
+                [{"reliability": "RELIABLE", "durability": "VOLATILE"}],
+                [{"reliability": "RELIABLE", "durability": "VOLATILE"}],
+            )
+        },
+        echoed_messages={"/chatter": "data: 'hello #0'"},
+    )
+    res_ok = verify(spec, compatible)
+    assert res_ok.passed
+
+
+def test_prompt_includes_topic_raw_info_for_qos_diagnosis() -> None:
+    ev = Evidence(
+        build_ok=True,
+        build_exit_code=0,
+        build_output="ok",
+        launch_ok=True,
+        topics={
+            "/chatter": TopicInfo(
+                "/chatter",
+                ["std_msgs/msg/String"],
+                1,
+                1,
+                SAMPLE_TOPIC_INFO_INCOMPATIBLE,
+            )
+        },
+    )
+    prompt = build_prompt(ev, [], {}, [])
+    assert "Reliability: BEST_EFFORT" in prompt
+    assert "Reliability: RELIABLE" in prompt
+
+
+def test_rate_limit_error_detection() -> None:
+    assert _is_rate_limit_error(RuntimeError("HTTP 429 RESOURCE_EXHAUSTED"))
+    assert _is_rate_limit_error(RuntimeError("Quota exceeded"))
+    assert not _is_rate_limit_error(RuntimeError("Connection reset"))

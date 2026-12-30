@@ -18,6 +18,50 @@ def load_expect_spec(path: Path) -> Dict[str, Any]:
     return data
 
 
+def _qos_pair_compatible(pub: Dict[str, str], sub: Dict[str, str]) -> bool:
+    pub_rel = pub.get("reliability", "UNKNOWN")
+    sub_rel = sub.get("reliability", "UNKNOWN")
+    if pub_rel == "BEST_EFFORT" and sub_rel == "RELIABLE":
+        return False
+    pub_dur = pub.get("durability", "UNKNOWN")
+    sub_dur = sub.get("durability", "UNKNOWN")
+    if pub_dur == "VOLATILE" and sub_dur == "TRANSIENT_LOCAL":
+        return False
+    return True
+
+
+def _check_topic_qos(name: str, info) -> CheckResult:
+    if not info or not info.publisher_qos or not info.subscription_qos:
+        return CheckResult(
+            name=f"qos_compatible:{name}",
+            passed=False,
+            detail=f"{name} missing endpoint QoS profiles to verify compatibility",
+        )
+    for pub in info.publisher_qos:
+        for sub in info.subscription_qos:
+            if _qos_pair_compatible(pub, sub):
+                return CheckResult(
+                    name=f"qos_compatible:{name}",
+                    passed=True,
+                    detail=(
+                        f"{name} compatible QoS "
+                        f"pub=({pub.get('reliability', '?')}/{pub.get('durability', '?')}) "
+                        f"sub=({sub.get('reliability', '?')}/{sub.get('durability', '?')})"
+                    ),
+                )
+    pairs = [
+        f"pub=({p.get('reliability', '?')}/{p.get('durability', '?')}) vs "
+        f"sub=({s.get('reliability', '?')}/{s.get('durability', '?')})"
+        for p in info.publisher_qos
+        for s in info.subscription_qos
+    ]
+    return CheckResult(
+        name=f"qos_compatible:{name}",
+        passed=False,
+        detail=f"{name} incompatible QoS: {'; '.join(pairs)}",
+    )
+
+
 def verify(spec: Dict[str, Any], evidence: Evidence) -> VerificationResult:
     checks: List[CheckResult] = []
 
@@ -98,6 +142,9 @@ def verify(spec: Dict[str, Any], evidence: Evidence) -> VerificationResult:
                 detail=f"{name} subscription_count={actual_subs} (required >= {min_subs})",
             )
         )
+
+        if tspec.get("require_qos_compatible", False):
+            checks.append(_check_topic_qos(name, info))
 
         if tspec.get("require_live_message", False):
             msg = evidence.echoed_messages.get(name, "").strip()

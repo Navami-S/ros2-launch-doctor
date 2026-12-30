@@ -13,7 +13,7 @@ Your job:
 2. Propose EXACTLY ONE minimal patch to ONE existing file inside src/.
 3. Use an exact substring in `search` that appears EXACTLY ONCE in `target_file`,
    and provide the replacement text in `replace`.
-4. Never propose edits to expect.yaml, test files, or files outside src/.
+4. Never propose edits to test files or files outside src/.
 5. Do not repeat a patch that already failed in a previous attempt.
 """
 
@@ -24,6 +24,9 @@ def _format_evidence(evidence: Evidence) -> str:
         topic_lines.append(
             f"- {name} types={info.msg_types} pubs={info.publisher_count} subs={info.subscription_count}"
         )
+        if info.raw_info:
+            indented = "\n".join(f"  {line}" for line in info.raw_info.splitlines())
+            topic_lines.append(indented)
     echo_lines = [f"- {name}: {msg}" for name, msg in sorted(evidence.echoed_messages.items())]
     return "\n".join(
         [

@@ -13,6 +13,19 @@ from doctor.models import PatchProposal
 
 DEFAULT_MODEL = "gemini-helium"
 
+
+class LLMAPIError(RuntimeError):
+    """Raised on API transport, auth, quota, or rate-limit errors."""
+
+    def __init__(self, message: str, rate_limited: bool = False) -> None:
+        super().__init__(message)
+        self.rate_limited = rate_limited
+
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    text = f"{type(exc).__name__}: {exc}".lower()
+    return any(tok in text for tok in ("429", "rate limit", "rate_limit", "resource_exhausted", "quota"))
+
 PATCH_JSON_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -125,5 +138,7 @@ class GeminiClient:
                 if attempt < self.max_api_retries:
                     time.sleep(1.5 * (attempt + 1))
                     continue
-                raise RuntimeError(f"Gemini API call failed: {last_err}") from last_err
-        raise RuntimeError(f"Gemini API call failed: {last_err}")
+                is_rl = _is_rate_limit_error(last_err)
+                kind = "rate_limit" if is_rl else "api_error"
+                raise LLMAPIError(f"[{kind}] Gemini API call failed: {last_err}", rate_limited=is_rl) from last_err
+        raise LLMAPIError(f"[api_error] Gemini API call failed: {last_err}")

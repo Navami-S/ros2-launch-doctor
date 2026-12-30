@@ -11,6 +11,44 @@ from doctor.sandbox import DockerSandbox
 _TOPIC_LINE_RE = re.compile(r"^(/\S+)\s+\[([^\]]+)\]\s*$")
 _PUB_COUNT_RE = re.compile(r"Publisher count:\s*(\d+)")
 _SUB_COUNT_RE = re.compile(r"Subscription count:\s*(\d+)")
+_ENDPOINT_RE = re.compile(r"Endpoint type:\s*(PUBLISHER|SUBSCRIPTION)")
+_RELIABILITY_RE = re.compile(r"Reliability:\s*([A-Z_]+)")
+_DURABILITY_RE = re.compile(r"Durability:\s*([A-Z_]+)")
+
+
+def parse_topic_qos_profiles(output: str) -> Tuple[List[Dict[str, str]], List[Dict[str, str]]]:
+    """Parse per-endpoint Reliability/Durability QoS policies from `ros2 topic info -v`."""
+    pubs: List[Dict[str, str]] = []
+    subs: List[Dict[str, str]] = []
+    current_role: str | None = None
+    current_qos: Dict[str, str] = {}
+
+    def _flush() -> None:
+        nonlocal current_role, current_qos
+        if current_role == "PUBLISHER" and current_qos:
+            pubs.append(dict(current_qos))
+        elif current_role == "SUBSCRIPTION" and current_qos:
+            subs.append(dict(current_qos))
+        current_role = None
+        current_qos = {}
+
+    for line in output.splitlines():
+        ep = _ENDPOINT_RE.search(line)
+        if ep:
+            _flush()
+            current_role = ep.group(1)
+            continue
+        if current_role is None:
+            continue
+        rel = _RELIABILITY_RE.search(line)
+        if rel:
+            current_qos["reliability"] = rel.group(1)
+            continue
+        dur = _DURABILITY_RE.search(line)
+        if dur:
+            current_qos["durability"] = dur.group(1)
+    _flush()
+    return pubs, subs
 
 
 def parse_node_list(output: str) -> List[str]:
@@ -91,12 +129,15 @@ def inspect_runtime(
         )
         raw_info = info_res.combined.strip()
         pubs, subs = parse_topic_info_verbose(raw_info) if info_res.returncode == 0 else (0, 0)
+        pub_qos, sub_qos = parse_topic_qos_profiles(raw_info) if info_res.returncode == 0 else ([], [])
         evidence.topics[topic] = TopicInfo(
             name=topic,
             msg_types=discovered.get(topic, []),
             publisher_count=pubs,
             subscription_count=subs,
             raw_info=raw_info,
+            publisher_qos=pub_qos,
+            subscription_qos=sub_qos,
         )
 
     for item in expected_topic_specs:
