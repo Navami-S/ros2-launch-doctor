@@ -1,0 +1,175 @@
+{
+  "run_id": "20261231T085712502383Z",
+  "scenario": "fixtures/bad_tf_frame",
+  "model": "gemini-3.5-flash-lite",
+  "status": "FIXED",
+  "max_retries": 3,
+  "elapsed_s": 47.98,
+  "mode": "doctor",
+  "llm_timeout_s": 90.0,
+  "baseline_docker_s": 21.39,
+  "total_llm_s": 5.56,
+  "total_docker_s": 38.14,
+  "baseline_checks": [
+    {
+      "name": "build",
+      "passed": true,
+      "detail": "colcon build succeeded"
+    },
+    {
+      "name": "launch",
+      "passed": true,
+      "detail": "ros2 launch process started"
+    },
+    {
+      "name": "node:/static_tf_pub",
+      "passed": true,
+      "detail": "/static_tf_pub running"
+    },
+    {
+      "name": "node:/tf_listener",
+      "passed": true,
+      "detail": "/tf_listener running"
+    },
+    {
+      "name": "transform:map->base_link",
+      "passed": false,
+      "detail": "transform map->base_link unavailable: \"base_link\" passed to lookupTransform argument source_frame does not exist. "
+    },
+    {
+      "name": "log_contains:TF_OK: map->base_link",
+      "passed": false,
+      "detail": "missing 'TF_OK: map->base_link' in launch log"
+    },
+    {
+      "name": "required_source:src/demo_pkg/demo_pkg/tf_listener.py",
+      "passed": true,
+      "detail": "active required line preserved in src/demo_pkg/demo_pkg/tf_listener.py"
+    },
+    {
+      "name": "required_source:src/demo_pkg/demo_pkg/tf_listener.py",
+      "passed": true,
+      "detail": "active required line preserved in src/demo_pkg/demo_pkg/tf_listener.py"
+    }
+  ],
+  "attempts": [
+    {
+      "attempt": 1,
+      "diagnosis": "The static transform publisher is publishing the child frame as 'base_lnk' instead of 'base_link', causing the tf_listener to fail lookup_transform for 'map' -> 'base_link'.",
+      "patch": {
+        "diagnosis": "The static transform publisher is publishing the child frame as 'base_lnk' instead of 'base_link', causing the tf_listener to fail lookup_transform for 'map' -> 'base_link'.",
+        "target_file": "src/demo_pkg/launch/demo.launch.py",
+        "search": "'--child-frame-id', 'base_lnk',",
+        "replace": "'--child-frame-id', 'base_link',",
+        "rationale": "Correcting the child frame ID in the static transform publisher from 'base_lnk' to 'base_link' makes the transform available under the expected name, satisfying the required TF transform and logging output."
+      },
+      "patch_error": null,
+      "diff": "diff --git a/src/demo_pkg/launch/demo.launch.py b/src/demo_pkg/launch/demo.launch.py\nindex fe5e264..e2124ad 100644\n--- a/src/demo_pkg/launch/demo.launch.py\n+++ b/src/demo_pkg/launch/demo.launch.py\n@@ -16,7 +16,7 @@ def generate_launch_description():\n                 '--pitch', '0.0',\n                 '--yaw', '0.0',\n                 '--frame-id', 'map',\n-                '--child-frame-id', 'base_lnk',\n+                '--child-frame-id', 'base_link',\n             ],\n             output='screen',\n         ),\n",
+      "build_ok": true,
+      "checks": [
+        {
+          "name": "build",
+          "passed": true,
+          "detail": "colcon build succeeded"
+        },
+        {
+          "name": "launch",
+          "passed": true,
+          "detail": "ros2 launch process started"
+        },
+        {
+          "name": "node:/static_tf_pub",
+          "passed": true,
+          "detail": "/static_tf_pub running"
+        },
+        {
+          "name": "node:/tf_listener",
+          "passed": true,
+          "detail": "/tf_listener running"
+        },
+        {
+          "name": "transform:map->base_link",
+          "passed": true,
+          "detail": "transform map->base_link available"
+        },
+        {
+          "name": "log_contains:TF_OK: map->base_link",
+          "passed": true,
+          "detail": "found 'TF_OK: map->base_link' in launch log"
+        },
+        {
+          "name": "required_source:src/demo_pkg/demo_pkg/tf_listener.py",
+          "passed": true,
+          "detail": "active required line preserved in src/demo_pkg/demo_pkg/tf_listener.py"
+        },
+        {
+          "name": "required_source:src/demo_pkg/demo_pkg/tf_listener.py",
+          "passed": true,
+          "detail": "active required line preserved in src/demo_pkg/demo_pkg/tf_listener.py"
+        }
+      ],
+      "verdict": "keep",
+      "elapsed_s": 23.9,
+      "llm_s": 5.56,
+      "docker_s": 16.75,
+      "evidence": {
+        "build_ok": true,
+        "build_exit_code": 0,
+        "build_output": "Starting >>> demo_pkg\nFinished <<< demo_pkg [1.38s]\n\nSummary: 1 package finished [1.66s]\n  1 package had stderr output: demo_pkg\n\n--- stderr: demo_pkg\nwarning: build_py: byte-compiling is disabled, skipping.\n\nwarning: install_lib: byte-compiling is disabled, skipping.\n\n---\n",
+        "launch_ok": true,
+        "launch_output": "[INFO] [launch]: All log files can be found below /root/.ros/log/2026-12-31-08-57-46-832996-abf306167e68-319\n[INFO] [launch]: Default logging verbosity is set to INFO\n[INFO] [static_transform_publisher-1]: process started with pid [337]\n[INFO] [tf_listener-2]: process started with pid [339]\n[static_transform_publisher-1] [INFO] [1798707466.922556500] [static_tf_pub]: Spinning until stopped - publishing transform\n[static_transform_publisher-1] translation: ('0.000000', '0.000000', '0.000000')\n[static_transform_publisher-1] rotation: ('0.000000', '0.000000', '0.000000', '1.000000')\n[static_transform_publisher-1] from 'map' to 'base_link'\n[tf_listener-2] [INFO] [1798707467.971146200] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707468.421285540] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707468.922029116] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707469.421564125] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707469.921827274] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707470.421792353] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707470.921848811] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707471.420635965] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707471.927290322] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707472.421338044] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707472.922106169] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707473.420825317] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707473.920737101] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707474.421018417] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707474.922039324] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707475.421912796] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707475.921826265] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707476.421133775] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707476.922254209] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707477.420934173] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707477.922044004] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707478.421126963] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707478.922938634] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707479.422260207] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707479.921163088] [tf_listener]: TF_OK: map->base_link\n[tf_listener-2] [INFO] [1798707480.421340052] [tf_listener]: TF_OK: map->base_link\n",
+        "nodes": [
+          "/static_tf_pub",
+          "/tf_listener"
+        ],
+        "topics": {
+          "/tf": {
+            "name": "/tf",
+            "msg_types": [
+              "tf2_msgs/msg/TFMessage"
+            ],
+            "publisher_count": 0,
+            "subscription_count": 1,
+            "raw_info": "Type: tf2_msgs/msg/TFMessage\n\nPublisher count: 0\n\nSubscription count: 1\n\nNode name: tf_listener\nNode namespace: /\nTopic type: tf2_msgs/msg/TFMessage\nEndpoint type: SUBSCRIPTION\nGID: 01.0f.eb.7d.53.01.27.e2.00.00.00.00.00.00.11.04.00.00.00.00.00.00.00.00\nQoS profile:\n  Reliability: RELIABLE\n  History (Depth): UNKNOWN\n  Durability: VOLATILE\n  Lifespan: Infinite\n  Deadline: Infinite\n  Liveliness: AUTOMATIC\n  Liveliness lease duration: Infinite",
+            "publisher_qos": [],
+            "subscription_qos": [
+              {
+                "reliability": "RELIABLE",
+                "durability": "VOLATILE"
+              }
+            ]
+          },
+          "/tf_static": {
+            "name": "/tf_static",
+            "msg_types": [
+              "tf2_msgs/msg/TFMessage"
+            ],
+            "publisher_count": 0,
+            "subscription_count": 1,
+            "raw_info": "Type: tf2_msgs/msg/TFMessage\n\nPublisher count: 0\n\nSubscription count: 1\n\nNode name: tf_listener\nNode namespace: /\nTopic type: tf2_msgs/msg/TFMessage\nEndpoint type: SUBSCRIPTION\nGID: 01.0f.eb.7d.53.01.27.e2.00.00.00.00.00.00.12.04.00.00.00.00.00.00.00.00\nQoS profile:\n  Reliability: RELIABLE\n  History (Depth): UNKNOWN\n  Durability: TRANSIENT_LOCAL\n  Lifespan: Infinite\n  Deadline: Infinite\n  Liveliness: AUTOMATIC\n  Liveliness lease duration: Infinite",
+            "publisher_qos": [],
+            "subscription_qos": [
+              {
+                "reliability": "RELIABLE",
+                "durability": "TRANSIENT_LOCAL"
+              }
+            ]
+          }
+        },
+        "echoed_messages": {},
+        "transforms": {
+          "map->base_link": {
+            "parent_frame": "map",
+            "child_frame": "base_link",
+            "available": true,
+            "error": ""
+          }
+        },
+        "tf_frames_yaml": "base_link: \n  parent: 'map'\n  broadcaster: 'default_authority'\n  rate: 10000.000\n  most_recent_transform: 0.000000\n  oldest_transform: 0.000000\n  buffer_length: 0.000\n",
+        "errors": []
+      }
+    }
+  ],
+  "final_diff": "diff --git a/src/demo_pkg/launch/demo.launch.py b/src/demo_pkg/launch/demo.launch.py\nindex fe5e264..e2124ad 100644\n--- a/src/demo_pkg/launch/demo.launch.py\n+++ b/src/demo_pkg/launch/demo.launch.py\n@@ -16,7 +16,7 @@ def generate_launch_description():\n                 '--pitch', '0.0',\n                 '--yaw', '0.0',\n                 '--frame-id', 'map',\n-                '--child-frame-id', 'base_lnk',\n+                '--child-frame-id', 'base_link',\n             ],\n             output='screen',\n         ),\n",
+  "error": null
+}

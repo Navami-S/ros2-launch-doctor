@@ -1,0 +1,189 @@
+{
+  "run_id": "20261231T085119664394Z",
+  "scenario": "fixtures/qos_mismatch",
+  "model": "gemini-3.5-flash-lite",
+  "status": "FIXED",
+  "max_retries": 1,
+  "elapsed_s": 34.36,
+  "mode": "baseline",
+  "llm_timeout_s": 90.0,
+  "baseline_docker_s": 14.55,
+  "total_llm_s": 3.08,
+  "total_docker_s": 28.91,
+  "baseline_checks": [
+    {
+      "name": "build",
+      "passed": true,
+      "detail": "colcon build succeeded"
+    },
+    {
+      "name": "launch",
+      "passed": true,
+      "detail": "ros2 launch process started"
+    },
+    {
+      "name": "node:/talker",
+      "passed": true,
+      "detail": "/talker running"
+    },
+    {
+      "name": "node:/listener",
+      "passed": true,
+      "detail": "/listener running"
+    },
+    {
+      "name": "topic_exists:/chatter",
+      "passed": true,
+      "detail": "/chatter visible on graph"
+    },
+    {
+      "name": "topic_type:/chatter",
+      "passed": true,
+      "detail": "/chatter type=['std_msgs/msg/String']"
+    },
+    {
+      "name": "topic_publishers:/chatter",
+      "passed": true,
+      "detail": "/chatter publisher_count=1 (required >= 1)"
+    },
+    {
+      "name": "topic_subscribers:/chatter",
+      "passed": true,
+      "detail": "/chatter subscription_count=1 (required >= 1)"
+    },
+    {
+      "name": "qos_compatible:/chatter",
+      "passed": false,
+      "detail": "/chatter incompatible QoS: pub=(BEST_EFFORT/VOLATILE) vs sub=(RELIABLE/VOLATILE)"
+    },
+    {
+      "name": "topic_live_message:/chatter",
+      "passed": true,
+      "detail": "received message on /chatter"
+    },
+    {
+      "name": "log_contains:RECEIVED: hello #",
+      "passed": false,
+      "detail": "missing 'RECEIVED: hello #' in launch log"
+    }
+  ],
+  "attempts": [
+    {
+      "attempt": 1,
+      "diagnosis": "The talker node creates a publisher with RELIABILITY set to BEST_EFFORT, while the listener node uses the default QoS (RELIABILITY set to RELIABLE). This leads to an incompatible QoS policy warning and prevents the listener from receiving messages.",
+      "patch": {
+        "diagnosis": "The talker node creates a publisher with RELIABILITY set to BEST_EFFORT, while the listener node uses the default QoS (RELIABILITY set to RELIABLE). This leads to an incompatible QoS policy warning and prevents the listener from receiving messages.",
+        "target_file": "src/demo_pkg/demo_pkg/talker.py",
+        "search": "        qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)",
+        "replace": "        qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)",
+        "rationale": "Changing the talker's reliability QoS policy from BEST_EFFORT to RELIABLE makes it compatible with the listener's RELIABLE subscription QoS, allowing messages to be successfully delivered."
+      },
+      "patch_error": null,
+      "diff": "diff --git a/src/demo_pkg/demo_pkg/talker.py b/src/demo_pkg/demo_pkg/talker.py\nindex cf74164..1e17b8c 100644\n--- a/src/demo_pkg/demo_pkg/talker.py\n+++ b/src/demo_pkg/demo_pkg/talker.py\n@@ -7,7 +7,7 @@ from std_msgs.msg import String\n class Talker(Node):\n     def __init__(self) -> None:\n         super().__init__('talker')\n-        qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)\n+        qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)\n         self.publisher_ = self.create_publisher(String, 'chatter', qos)\n         self.count = 0\n         self.timer = self.create_timer(0.5, self._on_timer)\n",
+      "build_ok": true,
+      "checks": [
+        {
+          "name": "build",
+          "passed": true,
+          "detail": "colcon build succeeded"
+        },
+        {
+          "name": "launch",
+          "passed": true,
+          "detail": "ros2 launch process started"
+        },
+        {
+          "name": "node:/talker",
+          "passed": true,
+          "detail": "/talker running"
+        },
+        {
+          "name": "node:/listener",
+          "passed": true,
+          "detail": "/listener running"
+        },
+        {
+          "name": "topic_exists:/chatter",
+          "passed": true,
+          "detail": "/chatter visible on graph"
+        },
+        {
+          "name": "topic_type:/chatter",
+          "passed": true,
+          "detail": "/chatter type=['std_msgs/msg/String']"
+        },
+        {
+          "name": "topic_publishers:/chatter",
+          "passed": true,
+          "detail": "/chatter publisher_count=1 (required >= 1)"
+        },
+        {
+          "name": "topic_subscribers:/chatter",
+          "passed": true,
+          "detail": "/chatter subscription_count=1 (required >= 1)"
+        },
+        {
+          "name": "qos_compatible:/chatter",
+          "passed": true,
+          "detail": "/chatter compatible QoS pub=(RELIABLE/VOLATILE) sub=(RELIABLE/VOLATILE)"
+        },
+        {
+          "name": "topic_live_message:/chatter",
+          "passed": true,
+          "detail": "received message on /chatter"
+        },
+        {
+          "name": "log_contains:RECEIVED: hello #",
+          "passed": true,
+          "detail": "found 'RECEIVED: hello #' in launch log"
+        }
+      ],
+      "verdict": "keep",
+      "elapsed_s": 18.07,
+      "llm_s": 3.08,
+      "docker_s": 14.36,
+      "evidence": {
+        "build_ok": true,
+        "build_exit_code": 0,
+        "build_output": "Starting >>> demo_pkg\nFinished <<< demo_pkg [0.99s]\n\nSummary: 1 package finished [1.25s]\n  1 package had stderr output: demo_pkg\n\n--- stderr: demo_pkg\nwarning: build_py: byte-compiling is disabled, skipping.\n\nwarning: install_lib: byte-compiling is disabled, skipping.\n\n---\n",
+        "launch_ok": true,
+        "launch_output": "[INFO] [launch]: All log files can be found below /root/.ros/log/2026-12-31-08-51-42-318502-d1279a5a8a75-287\n[INFO] [launch]: Default logging verbosity is set to INFO\n[INFO] [talker-1]: process started with pid [305]\n[INFO] [listener-2]: process started with pid [307]\n[listener-2] [INFO] [1798707103.291654124] [listener]: RECEIVED: hello #0\n[talker-1] [INFO] [1798707103.293435418] [talker]: PUBLISHED: hello #0\n[talker-1] [INFO] [1798707103.755854498] [talker]: PUBLISHED: hello #1\n[listener-2] [INFO] [1798707103.756249342] [listener]: RECEIVED: hello #1\n[talker-1] [INFO] [1798707104.255285927] [talker]: PUBLISHED: hello #2\n[listener-2] [INFO] [1798707104.255810234] [listener]: RECEIVED: hello #2\n[talker-1] [INFO] [1798707104.756327314] [talker]: PUBLISHED: hello #3\n[listener-2] [INFO] [1798707104.756639853] [listener]: RECEIVED: hello #3\n[talker-1] [INFO] [1798707105.255375104] [talker]: PUBLISHED: hello #4\n[listener-2] [INFO] [1798707105.256560617] [listener]: RECEIVED: hello #4\n[talker-1] [INFO] [1798707105.756497379] [talker]: PUBLISHED: hello #5\n[listener-2] [INFO] [1798707105.757135874] [listener]: RECEIVED: hello #5\n[talker-1] [INFO] [1798707106.257632580] [talker]: PUBLISHED: hello #6\n[listener-2] [INFO] [1798707106.258293204] [listener]: RECEIVED: hello #6\n[talker-1] [INFO] [1798707106.756463090] [talker]: PUBLISHED: hello #7\n[listener-2] [INFO] [1798707106.757419252] [listener]: RECEIVED: hello #7\n[listener-2] [INFO] [1798707107.256985612] [listener]: RECEIVED: hello #8\n[talker-1] [INFO] [1798707107.258263906] [talker]: PUBLISHED: hello #8\n[talker-1] [INFO] [1798707107.754651770] [talker]: PUBLISHED: hello #9\n[listener-2] [INFO] [1798707107.755329975] [listener]: RECEIVED: hello #9\n[talker-1] [INFO] [1798707108.256175174] [talker]: PUBLISHED: hello #10\n[listener-2] [INFO] [1798707108.256498134] [listener]: RECEIVED: hello #10\n[talker-1] [INFO] [1798707108.757382748] [talker]: PUBLISHED: hello #11\n[listener-2] [INFO] [1798707108.757845177] [listener]: RECEIVED: hello #11\n[talker-1] [INFO] [1798707109.254588958] [talker]: PUBLISHED: hello #12\n[listener-2] [INFO] [1798707109.255193377] [listener]: RECEIVED: hello #12\n[listener-2] [INFO] [1798707109.754960297] [listener]: RECEIVED: hello #13\n[talker-1] [INFO] [1798707109.755279382] [talker]: PUBLISHED: hello #13\n[talker-1] [INFO] [1798707110.256263397] [talker]: PUBLISHED: hello #14\n[listener-2] [INFO] [1798707110.256811649] [listener]: RECEIVED: hello #14\n[listener-2] [INFO] [1798707110.754973151] [listener]: RECEIVED: hello #15\n[talker-1] [INFO] [1798707110.755225939] [talker]: PUBLISHED: hello #15\n[talker-1] [INFO] [1798707111.255031683] [talker]: PUBLISHED: hello #16\n[listener-2] [INFO] [1798707111.255327754] [listener]: RECEIVED: hello #16\n[talker-1] [INFO] [1798707111.755197374] [talker]: PUBLISHED: hello #17\n[listener-2] [INFO] [1798707111.755621159] [listener]: RECEIVED: hello #17\n[listener-2] [INFO] [1798707112.254892096] [listener]: RECEIVED: hello #18\n[talker-1] [INFO] [1798707112.254985565] [talker]: PUBLISHED: hello #18\n[talker-1] [INFO] [1798707112.754544696] [talker]: PUBLISHED: hello #19\n[listener-2] [INFO] [1798707112.755237556] [listener]: RECEIVED: hello #19\n[talker-1] [INFO] [1798707113.255132329] [talker]: PUBLISHED: hello #20\n[listener-2] [INFO] [1798707113.255466132] [listener]: RECEIVED: hello #20\n[talker-1] [INFO] [1798707113.756764145] [talker]: PUBLISHED: hello #21\n[listener-2] [INFO] [1798707113.757626672] [listener]: RECEIVED: hello #21\n",
+        "nodes": [
+          "/listener",
+          "/talker"
+        ],
+        "topics": {
+          "/chatter": {
+            "name": "/chatter",
+            "msg_types": [
+              "std_msgs/msg/String"
+            ],
+            "publisher_count": 1,
+            "subscription_count": 1,
+            "raw_info": "Type: std_msgs/msg/String\n\nPublisher count: 1\n\nNode name: talker\nNode namespace: /\nTopic type: std_msgs/msg/String\nEndpoint type: PUBLISHER\nGID: 01.0f.eb.7d.31.01.7a.d1.00.00.00.00.00.00.11.03.00.00.00.00.00.00.00.00\nQoS profile:\n  Reliability: RELIABLE\n  History (Depth): UNKNOWN\n  Durability: VOLATILE\n  Lifespan: Infinite\n  Deadline: Infinite\n  Liveliness: AUTOMATIC\n  Liveliness lease duration: Infinite\n\nSubscription count: 1\n\nNode name: listener\nNode namespace: /\nTopic type: std_msgs/msg/String\nEndpoint type: SUBSCRIPTION\nGID: 01.0f.eb.7d.33.01.c2.78.00.00.00.00.00.00.11.04.00.00.00.00.00.00.00.00\nQoS profile:\n  Reliability: RELIABLE\n  History (Depth): UNKNOWN\n  Durability: VOLATILE\n  Lifespan: Infinite\n  Deadline: Infinite\n  Liveliness: AUTOMATIC\n  Liveliness lease duration: Infinite",
+            "publisher_qos": [
+              {
+                "reliability": "RELIABLE",
+                "durability": "VOLATILE"
+              }
+            ],
+            "subscription_qos": [
+              {
+                "reliability": "RELIABLE",
+                "durability": "VOLATILE"
+              }
+            ]
+          }
+        },
+        "echoed_messages": {
+          "/chatter": "data: 'hello #21'\n---"
+        },
+        "transforms": {},
+        "tf_frames_yaml": "",
+        "errors": []
+      }
+    }
+  ],
+  "final_diff": "diff --git a/src/demo_pkg/demo_pkg/talker.py b/src/demo_pkg/demo_pkg/talker.py\nindex cf74164..1e17b8c 100644\n--- a/src/demo_pkg/demo_pkg/talker.py\n+++ b/src/demo_pkg/demo_pkg/talker.py\n@@ -7,7 +7,7 @@ from std_msgs.msg import String\n class Talker(Node):\n     def __init__(self) -> None:\n         super().__init__('talker')\n-        qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)\n+        qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)\n         self.publisher_ = self.create_publisher(String, 'chatter', qos)\n         self.count = 0\n         self.timer = self.create_timer(0.5, self._on_timer)\n",
+  "error": null
+}

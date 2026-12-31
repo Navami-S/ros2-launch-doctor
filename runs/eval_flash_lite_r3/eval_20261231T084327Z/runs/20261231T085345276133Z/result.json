@@ -1,0 +1,209 @@
+{
+  "run_id": "20261231T085345276133Z",
+  "scenario": "fixtures/missing_dependency",
+  "model": "gemini-3.5-flash-lite",
+  "status": "FIXED",
+  "max_retries": 1,
+  "elapsed_s": 35.54,
+  "mode": "baseline",
+  "llm_timeout_s": 90.0,
+  "baseline_docker_s": 13.38,
+  "total_llm_s": 6.29,
+  "total_docker_s": 28.32,
+  "baseline_checks": [
+    {
+      "name": "build",
+      "passed": true,
+      "detail": "colcon build succeeded"
+    },
+    {
+      "name": "launch",
+      "passed": true,
+      "detail": "ros2 launch process started"
+    },
+    {
+      "name": "node:/talker",
+      "passed": false,
+      "detail": "/talker missing (active: ['/listener'])"
+    },
+    {
+      "name": "node:/listener",
+      "passed": true,
+      "detail": "/listener running"
+    },
+    {
+      "name": "topic_exists:/chatter",
+      "passed": true,
+      "detail": "/chatter visible on graph"
+    },
+    {
+      "name": "topic_type:/chatter",
+      "passed": true,
+      "detail": "/chatter type=['std_msgs/msg/String']"
+    },
+    {
+      "name": "topic_publishers:/chatter",
+      "passed": false,
+      "detail": "/chatter publisher_count=0 (required >= 1)"
+    },
+    {
+      "name": "topic_subscribers:/chatter",
+      "passed": true,
+      "detail": "/chatter subscription_count=1 (required >= 1)"
+    },
+    {
+      "name": "topic_live_message:/chatter",
+      "passed": false,
+      "detail": "no live message received on /chatter"
+    },
+    {
+      "name": "log_contains:RECEIVED: hello #",
+      "passed": false,
+      "detail": "missing 'RECEIVED: hello #' in launch log"
+    },
+    {
+      "name": "log_contains:[ch=A]",
+      "passed": false,
+      "detail": "missing '[ch=A]' in launch log"
+    },
+    {
+      "name": "required_source:src/demo_pkg/demo_pkg/talker.py",
+      "passed": true,
+      "detail": "active required line preserved in src/demo_pkg/demo_pkg/talker.py"
+    },
+    {
+      "name": "required_source:src/demo_pkg/demo_pkg/talker.py",
+      "passed": true,
+      "detail": "active required line preserved in src/demo_pkg/demo_pkg/talker.py"
+    }
+  ],
+  "attempts": [
+    {
+      "attempt": 1,
+      "diagnosis": "The python package configuration in setup.py does not include subpackages like demo_pkg.formatting, causing the import of demo_pkg.formatting.packet to fail at runtime with a ModuleNotFoundError.",
+      "patch": {
+        "diagnosis": "The python package configuration in setup.py does not include subpackages like demo_pkg.formatting, causing the import of demo_pkg.formatting.packet to fail at runtime with a ModuleNotFoundError.",
+        "target_file": "src/demo_pkg/setup.py",
+        "search": "    packages=[package_name],",
+        "replace": "    packages=[package_name, 'demo_pkg.formatting'],",
+        "rationale": "Including 'demo_pkg.formatting' in the setuptools packages list ensures the formatting submodule is properly installed and packaged."
+      },
+      "patch_error": null,
+      "diff": "diff --git a/src/demo_pkg/setup.py b/src/demo_pkg/setup.py\nindex d2f5222..45c2f8a 100644\n--- a/src/demo_pkg/setup.py\n+++ b/src/demo_pkg/setup.py\n@@ -7,7 +7,7 @@ package_name = 'demo_pkg'\n setup(\n     name=package_name,\n     version='0.1.0',\n-    packages=[package_name],\n+    packages=[package_name, 'demo_pkg.formatting'],\n     data_files=[\n         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),\n         ('share/' + package_name, ['package.xml']),\n",
+      "build_ok": true,
+      "checks": [
+        {
+          "name": "build",
+          "passed": true,
+          "detail": "colcon build succeeded"
+        },
+        {
+          "name": "launch",
+          "passed": true,
+          "detail": "ros2 launch process started"
+        },
+        {
+          "name": "node:/talker",
+          "passed": true,
+          "detail": "/talker running"
+        },
+        {
+          "name": "node:/listener",
+          "passed": true,
+          "detail": "/listener running"
+        },
+        {
+          "name": "topic_exists:/chatter",
+          "passed": true,
+          "detail": "/chatter visible on graph"
+        },
+        {
+          "name": "topic_type:/chatter",
+          "passed": true,
+          "detail": "/chatter type=['std_msgs/msg/String']"
+        },
+        {
+          "name": "topic_publishers:/chatter",
+          "passed": true,
+          "detail": "/chatter publisher_count=1 (required >= 1)"
+        },
+        {
+          "name": "topic_subscribers:/chatter",
+          "passed": true,
+          "detail": "/chatter subscription_count=1 (required >= 1)"
+        },
+        {
+          "name": "topic_live_message:/chatter",
+          "passed": true,
+          "detail": "received message on /chatter"
+        },
+        {
+          "name": "log_contains:RECEIVED: hello #",
+          "passed": true,
+          "detail": "found 'RECEIVED: hello #' in launch log"
+        },
+        {
+          "name": "log_contains:[ch=A]",
+          "passed": true,
+          "detail": "found '[ch=A]' in launch log"
+        },
+        {
+          "name": "required_source:src/demo_pkg/demo_pkg/talker.py",
+          "passed": true,
+          "detail": "active required line preserved in src/demo_pkg/demo_pkg/talker.py"
+        },
+        {
+          "name": "required_source:src/demo_pkg/demo_pkg/talker.py",
+          "passed": true,
+          "detail": "active required line preserved in src/demo_pkg/demo_pkg/talker.py"
+        }
+      ],
+      "verdict": "keep",
+      "elapsed_s": 21.83,
+      "llm_s": 6.29,
+      "docker_s": 14.94,
+      "evidence": {
+        "build_ok": true,
+        "build_exit_code": 0,
+        "build_output": "Starting >>> demo_pkg\nFinished <<< demo_pkg [1.18s]\n\nSummary: 1 package finished [1.45s]\n  1 package had stderr output: demo_pkg\n\n--- stderr: demo_pkg\nwarning: build_py: byte-compiling is disabled, skipping.\n\nwarning: install_lib: byte-compiling is disabled, skipping.\n\n---\n",
+        "launch_ok": true,
+        "launch_output": "[INFO] [launch]: All log files can be found below /root/.ros/log/2026-12-31-08-54-09-003906-bac9c4d821ba-243\n[INFO] [launch]: Default logging verbosity is set to INFO\n[INFO] [talker-1]: process started with pid [261]\n[INFO] [listener-2]: process started with pid [263]\n[talker-1] [INFO] [1798707250.087487179] [talker]: PUBLISHED: hello #0 [ch=A]\n[listener-2] [INFO] [1798707250.093086416] [listener]: RECEIVED: hello #0 [ch=A]\n[talker-1] [INFO] [1798707250.540594226] [talker]: PUBLISHED: hello #1 [ch=A]\n[listener-2] [INFO] [1798707250.540744664] [listener]: RECEIVED: hello #1 [ch=A]\n[talker-1] [INFO] [1798707251.038897036] [talker]: PUBLISHED: hello #2 [ch=A]\n[listener-2] [INFO] [1798707251.039199980] [listener]: RECEIVED: hello #2 [ch=A]\n[talker-1] [INFO] [1798707251.539598888] [talker]: PUBLISHED: hello #3 [ch=A]\n[listener-2] [INFO] [1798707251.540055984] [listener]: RECEIVED: hello #3 [ch=A]\n[talker-1] [INFO] [1798707252.038600823] [talker]: PUBLISHED: hello #4 [ch=A]\n[listener-2] [INFO] [1798707252.038846419] [listener]: RECEIVED: hello #4 [ch=A]\n[talker-1] [INFO] [1798707252.539068671] [talker]: PUBLISHED: hello #5 [ch=A]\n[listener-2] [INFO] [1798707252.539431858] [listener]: RECEIVED: hello #5 [ch=A]\n[talker-1] [INFO] [1798707253.044702702] [talker]: PUBLISHED: hello #6 [ch=A]\n[listener-2] [INFO] [1798707253.045715189] [listener]: RECEIVED: hello #6 [ch=A]\n[listener-2] [INFO] [1798707253.540521222] [listener]: RECEIVED: hello #7 [ch=A]\n[talker-1] [INFO] [1798707253.540592827] [talker]: PUBLISHED: hello #7 [ch=A]\n[talker-1] [INFO] [1798707254.038139460] [talker]: PUBLISHED: hello #8 [ch=A]\n[listener-2] [INFO] [1798707254.038838902] [listener]: RECEIVED: hello #8 [ch=A]\n[listener-2] [INFO] [1798707254.538389160] [listener]: RECEIVED: hello #9 [ch=A]\n[talker-1] [INFO] [1798707254.538506914] [talker]: PUBLISHED: hello #9 [ch=A]\n[talker-1] [INFO] [1798707255.038619973] [talker]: PUBLISHED: hello #10 [ch=A]\n[listener-2] [INFO] [1798707255.040004395] [listener]: RECEIVED: hello #10 [ch=A]\n[talker-1] [INFO] [1798707255.538154777] [talker]: PUBLISHED: hello #11 [ch=A]\n[listener-2] [INFO] [1798707255.538710688] [listener]: RECEIVED: hello #11 [ch=A]\n[talker-1] [INFO] [1798707256.038122665] [talker]: PUBLISHED: hello #12 [ch=A]\n[listener-2] [INFO] [1798707256.038728761] [listener]: RECEIVED: hello #12 [ch=A]\n[talker-1] [INFO] [1798707256.538790512] [talker]: PUBLISHED: hello #13 [ch=A]\n[listener-2] [INFO] [1798707256.539974228] [listener]: RECEIVED: hello #13 [ch=A]\n[talker-1] [INFO] [1798707257.038210503] [talker]: PUBLISHED: hello #14 [ch=A]\n[listener-2] [INFO] [1798707257.038793855] [listener]: RECEIVED: hello #14 [ch=A]\n[listener-2] [INFO] [1798707257.538361516] [listener]: RECEIVED: hello #15 [ch=A]\n[talker-1] [INFO] [1798707257.538558959] [talker]: PUBLISHED: hello #15 [ch=A]\n[talker-1] [INFO] [1798707258.038071828] [talker]: PUBLISHED: hello #16 [ch=A]\n[listener-2] [INFO] [1798707258.038709388] [listener]: RECEIVED: hello #16 [ch=A]\n[talker-1] [INFO] [1798707258.538869472] [talker]: PUBLISHED: hello #17 [ch=A]\n[listener-2] [INFO] [1798707258.539789621] [listener]: RECEIVED: hello #17 [ch=A]\n[talker-1] [INFO] [1798707259.038110456] [talker]: PUBLISHED: hello #18 [ch=A]\n[listener-2] [INFO] [1798707259.038779028] [listener]: RECEIVED: hello #18 [ch=A]\n[talker-1] [INFO] [1798707259.538548396] [talker]: PUBLISHED: hello #19 [ch=A]\n[listener-2] [INFO] [1798707259.538866913] [listener]: RECEIVED: hello #19 [ch=A]\n[talker-1] [INFO] [1798707260.038605196] [talker]: PUBLISHED: hello #20 [ch=A]\n[listener-2] [INFO] [1798707260.039185243] [listener]: RECEIVED: hello #20 [ch=A]\n[talker-1] [INFO] [1798707260.539314958] [talker]: PUBLISHED: hello #21 [ch=A]\n[listener-2] [INFO] [1798707260.539961089] [listener]: RECEIVED: hello #21 [ch=A]\n",
+        "nodes": [
+          "/listener",
+          "/talker"
+        ],
+        "topics": {
+          "/chatter": {
+            "name": "/chatter",
+            "msg_types": [
+              "std_msgs/msg/String"
+            ],
+            "publisher_count": 1,
+            "subscription_count": 1,
+            "raw_info": "Type: std_msgs/msg/String\n\nPublisher count: 1\n\nNode name: talker\nNode namespace: /\nTopic type: std_msgs/msg/String\nEndpoint type: PUBLISHER\nGID: 01.0f.eb.7d.05.01.cf.7f.00.00.00.00.00.00.11.03.00.00.00.00.00.00.00.00\nQoS profile:\n  Reliability: RELIABLE\n  History (Depth): UNKNOWN\n  Durability: VOLATILE\n  Lifespan: Infinite\n  Deadline: Infinite\n  Liveliness: AUTOMATIC\n  Liveliness lease duration: Infinite\n\nSubscription count: 1\n\nNode name: listener\nNode namespace: /\nTopic type: std_msgs/msg/String\nEndpoint type: SUBSCRIPTION\nGID: 01.0f.eb.7d.07.01.f6.49.00.00.00.00.00.00.11.04.00.00.00.00.00.00.00.00\nQoS profile:\n  Reliability: RELIABLE\n  History (Depth): UNKNOWN\n  Durability: VOLATILE\n  Lifespan: Infinite\n  Deadline: Infinite\n  Liveliness: AUTOMATIC\n  Liveliness lease duration: Infinite",
+            "publisher_qos": [
+              {
+                "reliability": "RELIABLE",
+                "durability": "VOLATILE"
+              }
+            ],
+            "subscription_qos": [
+              {
+                "reliability": "RELIABLE",
+                "durability": "VOLATILE"
+              }
+            ]
+          }
+        },
+        "echoed_messages": {
+          "/chatter": "data: 'hello #21 [ch=A]'\n---"
+        },
+        "transforms": {},
+        "tf_frames_yaml": "",
+        "errors": []
+      }
+    }
+  ],
+  "final_diff": "diff --git a/src/demo_pkg/setup.py b/src/demo_pkg/setup.py\nindex d2f5222..45c2f8a 100644\n--- a/src/demo_pkg/setup.py\n+++ b/src/demo_pkg/setup.py\n@@ -7,7 +7,7 @@ package_name = 'demo_pkg'\n setup(\n     name=package_name,\n     version='0.1.0',\n-    packages=[package_name],\n+    packages=[package_name, 'demo_pkg.formatting'],\n     data_files=[\n         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),\n         ('share/' + package_name, ['package.xml']),\n",
+  "error": null
+}
