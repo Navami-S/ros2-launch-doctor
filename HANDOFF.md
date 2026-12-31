@@ -14,6 +14,11 @@
   - **Unit tests:** `28 passed in 3.41s` (`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests`), including a real spawned fake-hanging-process kill test.
   - **Smoke test (`gemini-3.5-flash-lite`, `90s` hard limit — kept separate in `runs/flash_lite_smoke/`):**
     - `fixtures/topic_mismatch` / `doctor`: `FIXED` on attempt **1/3**, **10/10 checks passed**, `llm=3.59s` (`api_attempts=1`, `thought_tokens=0`, `out_tokens=174`), `docker=14.94s` (`runs/flash_lite_smoke/20261231T083201277244Z/result.json`).
+  - **Milestone 3 (dashboard polished under `dashboard/`, read-only against `runs/`):**
+    - `dashboard/data.py` and `dashboard/app.py` default to `runs/eval_flash_lite_r3` (24 completed `gemini-3.5-flash-lite` runs, including failed `UNRESOLVED` runs).
+    - Polished: subtitle under title, amber Step 2 (`"Fault confirmed: N checks failed"`), blue Run button, `"Run details"` expander for path/timeout, `"Gemini API"` label, `REPLAY_ONLY=1` disables Run without Docker/API key, only latest attempt expanded, logs collapsed, Results shows Summary first with all 24 runs in a collapsed expander.
+    - `streamlit>=1.40.0` added to `requirements.txt` for hosting.
+    - No edits made to `doctor/`, `fixtures/`, or `scripts/`. No Docker or LLM runs started.
   - **Archived old model partial eval (do NOT mix with `gemini-3.5-flash-lite` results):**
     - `runs/eval_20261230T133853Z/summary.json` (`gemini-helium`, `llm_timeout_s=120.0`, 5 of 8 completed before run 6 hung and was cancelled; orphaned container removed): `topic_mismatch` doctor `FIXED` (`40.15s`), `topic_mismatch` baseline `FIXED` (`90.12s`), `qos_mismatch` doctor `ERROR` timeout (`246.69s`), `qos_mismatch` baseline `ERROR` timeout (`136.25s`), `missing_dependency` doctor `FIXED` (`94.00s`).
 
@@ -30,6 +35,10 @@
   ```bash
   .venv/bin/python -m doctor.loop --scenario fixtures/topic_mismatch --mode doctor --model gemini-3.5-flash-lite --llm-timeout 90
   .venv/bin/python -m doctor.loop --scenario fixtures/topic_mismatch --mode baseline --model gemini-3.5-flash-lite --llm-timeout 90
+  ```
+- **Streamlit dashboard (dark theme):**
+  ```bash
+  .venv/bin/streamlit run dashboard/app.py --theme.base dark
   ```
 - **Fresh 8-run evaluation (`gemini-3.5-flash-lite`, separate `runs/eval_flash_lite_r1/` dir):**
   ```bash
