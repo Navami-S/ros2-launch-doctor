@@ -24,3 +24,13 @@ fixed 11/12.
 
 ## Limitations
 Tested only on a small demo package.
+
+## Tests
+    PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests
+
+Needs pytest and PyYAML. The variable stops a locally installed
+ROS2 from loading its own pytest plugins.
+
+## Future work
+- Faults that combine two problems in one workspace
+- Testing on ROS2 packages beyond the demo
