@@ -7,3 +7,7 @@ __pycache__/
 build/
 install/
 log/
+AGENTS.md
+PROJECT.md
+HANDOFF.md
+.agents/
