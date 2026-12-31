@@ -167,7 +167,7 @@ def run_doctor(
                 print(f"  [ROLLBACK] Invalid patch: {exc}")
                 continue
 
-            print(f"[attempt {attempt_idx}/{max_retries}] Rebuilding, relaunching, and verifying...")
+            print(f"[attempt {attempt_idx}/{effective_retries}] Rebuilding, relaunching, and verifying...")
             t_docker = time.monotonic()
             new_evidence = _build_launch_inspect(sandbox, spec)
             docker_s = round(time.monotonic() - t_docker, 2)
@@ -260,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--model",
         default=None,
-        help="Gemini model override (default: GEMINI_MODEL env or gemini-helium)",
+        help="Gemini model override (default: GEMINI_MODEL env or gemini-3.5-flash-lite)",
     )
     args = parser.parse_args(argv)
     report = run_doctor(

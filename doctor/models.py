@@ -87,7 +87,7 @@ class RunReport:
     max_retries: int
     elapsed_s: float
     mode: str = "doctor"  # "doctor" | "baseline"
-    llm_timeout_s: float = 120.0
+    llm_timeout_s: float = 90.0
     baseline_docker_s: float = 0.0
     total_llm_s: float = 0.0
     total_docker_s: float = 0.0
